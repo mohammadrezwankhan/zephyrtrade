@@ -77,9 +77,9 @@ dev = [
   "pytest-cov==7.1.0",
   "hypothesis==6.170.15",
   "pandas-stubs==3.1.0.261029",
-  "scipy-stubs==1.18.1.1",
+  "scipy-stubs==1.18.1.1; python_version >= '3.12'",
   "scikit-learn-stubs==0.0.3",
-  "joblib-stubs==1.6.0.1.20261012",
+  "joblib-stubs==1.6.0.1.20261012; python_version >= '3.12'",
   "types-defusedxml==0.7.0.20260504",
   "playwright==1.65.2",
 ]
