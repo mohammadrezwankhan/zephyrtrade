@@ -16,6 +16,8 @@ typing-extensions~=4.2
 urllib3~=2.0
 # CVE-2026-132276 / GHSA-53pm-wgxf-c6qf: fixed release (upstream range ~=8.3).
 wcmatch==11.2
+# CVE-2026-144333..144405: filelock 4.2.9 has 30 vulns; 4.3.0 is the fix version.
+filelock==4.3.0
 # Existing scanners and pinned source-build tooling.
 zizmor==1.33.1
 pip-audit==2.10.1
