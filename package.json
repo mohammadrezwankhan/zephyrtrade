@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/three": "0.187.0",
     "@webgpu/types": "0.1.74",
     "eslint": "9.39.5",
