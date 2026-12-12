@@ -3,7 +3,7 @@
   "project": "mktrade-zephyr",
   "engineeringHero": true,
   "engineeringHeroSite": "mktrade",
-  "title": "ZephyrTrade | Wind-Market Research & Synthetic Backtesting",
-  "description": "Explore synthetic wind-market data, compare nine strategies and calculate hypothetical energy offers in ZephyrTrade’s free browser research app.",
+  "title": "ZephyrTrade | Wind Market Backtesting & Research",
+  "description": "ZephyrTrade: wind market backtesting on 3,888 hours of synthetic data. Compare nine wind-market bidding strategies in a free research app. No live trading.",
   "aliases": ["www.mktrade.co.business"]
 }
