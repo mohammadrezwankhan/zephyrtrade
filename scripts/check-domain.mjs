@@ -42,7 +42,7 @@ const overview=read('index.html'),headers=read('_headers'),heroDirectory='assets
 assert.ok(headers.includes(runtimeHeaderBlock(read('run/index.html'))));
 assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outputRoot,'runtime-security-headers.json'),'utf8')),runtimeSecurity(read('run/index.html')));
 if(site.engineeringHero===true){
- assert.ok(overview.includes('<h1>Explore the assumptions behind an energy offer.</h1>'));
+ assert.ok(overview.includes('<h1>ZephyrTrade | Wind Market Backtesting &amp; Research</h1>'));
  assert.ok(overview.includes('href="/run/">Open ZephyrTrade'));
  assert.ok(overview.includes('src="/preview.png"'));
  assert.ok(overview.includes('<khan-grid-hero site="mktrade" mode="video"'));
