@@ -13,13 +13,13 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/three": "0.187.0",
     "@webgpu/types": "0.1.74",
     "eslint": "9.39.5",
     "globals": "17.15.0",
     "parse5": "8.1.1",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.55.0"
   },
