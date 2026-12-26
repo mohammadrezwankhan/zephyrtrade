@@ -64,9 +64,7 @@ def source_files() -> list[pathlib.Path]:
 def inspect_semgrep(report: dict[str, Any], expected: set[str]) -> dict[str, int]:
     """Require successful analysis of every authored Python and JS/TS target."""
     if not isinstance(report.get("errors"), list) or report["errors"]:
-        raise ValueError(
-            "Semgrep errors are missing or nonempty; analysis is incomplete"
-        )
+        raise ValueError("Semgrep errors are missing or nonempty; analysis is incomplete")
     if not isinstance(report.get("results"), list):
         raise ValueError("Semgrep finding results are missing or malformed")
     paths = report.get("paths")
@@ -112,20 +110,29 @@ class Gate:
         """Record the exact input bytes before a scanner or language quality run."""
         self.coverage["source_sha256"] = source_snapshot()
 
-    def verify_sources(self) -> None:
-        """Reject source additions, removals or content changes during a run."""
+    def verify_sources(
+        self, allowed_generated: frozenset[str] = frozenset()
+    ) -> None:
+        """Fail on source mutation; record explicitly permitted generated-output rebuilds.
+
+        Allowed files must be chosen by the gate, never by the scanned code or
+        arbitrary configuration. Preserve both initial and final hashes in evidence.
+        """
         before = self.coverage["source_sha256"]
         after = source_snapshot()
         changed = sorted(
-            name
-            for name in before.keys() | after.keys()
+            name for name in before.keys() | after.keys()
             if before.get(name) != after.get(name)
         )
-        self.coverage["source_changed_during_scan"] = changed
-        if changed:
-            raise RuntimeError(
-                "Source changed during validation; rerun the exact candidate"
-            )
+        regenerated = sorted(set(changed).intersection(allowed_generated))
+        self.coverage["generated_outputs_changed_during_validation"] = {
+            name: {"before_sha256": before.get(name), "after_sha256": after.get(name)}
+            for name in regenerated
+        }
+        unexpected = sorted(set(changed).difference(allowed_generated))
+        self.coverage["source_changed_during_scan"] = unexpected
+        if unexpected:
+            raise RuntimeError("Source changed during validation; rerun the exact candidate")
 
     def run(
         self,
@@ -140,18 +147,12 @@ class Gate:
         """Execute one fixed argv and preserve its stdout, stderr and outcome."""
         started = time.monotonic()
         environment = (
-            None
-            if environment_overrides is None
-            else {**os.environ, **environment_overrides}
+            None if environment_overrides is None else {**os.environ, **environment_overrides}
         )
         try:
             # Only scanner argv assembled below is executed. shell=True is never used.
             result = subprocess.run(  # noqa: S603
-                command,
-                cwd=cwd,
-                text=True,
-                capture_output=True,
-                timeout=timeout,
+                command, cwd=cwd, text=True, capture_output=True, timeout=timeout,
                 env=environment,
             )
             code, stdout, stderr = result.returncode, result.stdout, result.stderr
@@ -172,10 +173,8 @@ class Gate:
         )
         LOGGER.info("%s: %s (exit %s)", name, "passed" if code == 0 else "FAILED", code)
 
-    def inspect_report(
-        self, name: str, scanner: str, expected: set[str] | None = None
-    ) -> None:
-        """Validate reports independently while retaining scanner outcomes."""
+    def inspect_report(self, name: str, scanner: str, expected: set[str] | None = None) -> None:
+        """Retain independent report validation without hiding other scanner outcomes."""
         try:
             report = json.loads((self.out / f"{name}.json").read_text())
             if scanner in {"zizmor", "gitleaks"}:
@@ -190,18 +189,11 @@ class Gate:
                 raise ValueError(f"Unknown report validator: {scanner}")
             self.coverage.setdefault("report_validation", {})[name] = counts
             code = 1 if counts["blocking_findings"] else 0
-            check = {
-                "name": f"{name}-report",
-                "exit_code": code,
-                "status": "failed" if code else "passed",
-            }
+            check = {"name": f"{name}-report", "exit_code": code,
+                     "status": "failed" if code else "passed"}
         except (OSError, ValueError, TypeError) as error:
-            check = {
-                "name": f"{name}-report",
-                "exit_code": 2,
-                "status": "failed",
-                "error": f"{type(error).__name__}: {error}",
-            }
+            check = {"name": f"{name}-report", "exit_code": 2, "status": "failed",
+                     "error": f"{type(error).__name__}: {error}"}
         self.checks.append(check)
 
     def workflow(self) -> None:
@@ -281,9 +273,7 @@ class Gate:
             if report_path.exists():
                 findings = json.loads(report_path.read_text())
                 for finding in findings:
-                    finding["File"] = finding.get("File", "").removeprefix(
-                        str(snapshot) + "/"
-                    )
+                    finding["File"] = finding.get("File", "").removeprefix(str(snapshot) + "/")
                 report_path.write_text(json.dumps(findings, indent=2) + "\n")
 
     def sast(self) -> None:
@@ -304,7 +294,7 @@ class Gate:
                 "--jobs",
                 "1",
                 "--max-memory",
-                "4096",
+                "6144",
                 "--timeout",
                 "180",
                 "--max-target-bytes",
@@ -324,9 +314,7 @@ class Gate:
         report = json.loads((self.out / "semgrep.json").read_text())
         self.coverage["semgrep_analysis"] = inspect_semgrep(report, expected)
         if self.coverage["semgrep_analysis"]["findings"]:
-            self.checks.append(
-                {"name": "semgrep-findings", "exit_code": 1, "status": "failed"}
-            )
+            self.checks.append({"name": "semgrep-findings", "exit_code": 1, "status": "failed"})
 
     def trivy(self) -> None:
         """Fail on HIGH/CRITICAL vulnerabilities, misconfigurations or scan errors."""
@@ -346,8 +334,7 @@ class Gate:
             timeout=1200,
         )
         expected = {
-            relative(path)
-            for path in source_files()
+            relative(path) for path in source_files()
             if path.name == "package-lock.json"
             or relative(path) == ".github/security/requirements.txt"
         }
@@ -366,15 +353,14 @@ class Gate:
             ],
             cwd=ROOT,
         )
-        self.coverage["native_scanner_audit"] = (
-            "native-scanner/native-dependencies.json"
-        )
+        self.coverage["native_scanner_audit"] = "native-scanner/native-dependencies.json"
         try:
             native_report = json.loads(
                 (self.out / "native-scanner/native-dependencies.json").read_text()
             )
+            native_manifest = load_manifest()
             native_counts = inspect_audit_report(
-                native_report, audit_queries(load_manifest())
+                native_report, audit_queries(native_manifest), manifest=native_manifest
             )
             self.coverage["native_scanner_analysis"] = native_counts
             native_code = 1 if native_counts["blocking_findings"] else 0
@@ -396,14 +382,10 @@ class Gate:
             )
         pyprojects = [p for p in files if p.name == "pyproject.toml"]
         requirements = [
-            p
-            for p in files
-            if p.name.startswith("requirements") and p.suffix in {".txt", ".lock"}
+            p for p in files if p.name.startswith("requirements") and p.suffix in {".txt", ".lock"}
         ]
         npm_locks = [p for p in files if p.name == "package-lock.json"]
-        declarations = [
-            manifest for path in pyprojects for manifest in manifests_for(path)
-        ]
+        declarations = [manifest for path in pyprojects for manifest in manifests_for(path)]
         self.coverage.update(
             {
                 "python_pyprojects": list(map(relative, pyprojects)),
@@ -428,9 +410,7 @@ class Gate:
             }
         )
         if not declarations and not requirements and not npm_locks:
-            raise RuntimeError(
-                "No dependency declarations found; dependency scan has no target"
-            )
+            raise RuntimeError("No dependency declarations found; dependency scan has no target")
         generated = self.out / "manifests"
         generated.mkdir(exist_ok=True)
         audits: list[tuple[str, pathlib.Path, pathlib.Path]] = []
@@ -453,10 +433,7 @@ class Gate:
                         "metadata": relative(requirement.parent / "pyproject.toml"),
                         "expanded_manifest": relative(manifest),
                         "direct_requirements": len(expanded),
-                        "method": (
-                            "static runtime and requested extras; "
-                            "build separately audited"
-                        ),
+                        "method": "static runtime and requested extras; build separately audited",
                     }
                 )
             audits.append((f"pip-requirements-{index}", manifest, requirement.parent))
@@ -509,8 +486,7 @@ class Gate:
             ).strip()
             files = source_files()
             source_hashes = {
-                relative(path): hashlib.sha256(path.read_bytes()).hexdigest()
-                for path in files
+                relative(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files
             }
             self.coverage["source_sha256"] = source_hashes
             self.coverage.update(
@@ -518,8 +494,7 @@ class Gate:
                     "tracked_and_untracked_source_files": len(files),
                     "python_files": sum(p.suffix == ".py" for p in files),
                     "javascript_typescript_files": sum(
-                        p.suffix in {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"}
-                        for p in files
+                        p.suffix in {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"} for p in files
                     ),
                     "matlab_files": sum(p.suffix == ".m" for p in files),
                     "unsupported_by_codeql_and_semgrep": [
@@ -556,9 +531,7 @@ class Gate:
             )
             self.coverage["source_changed_during_scan"] = changed
             if changed:
-                raise RuntimeError(
-                    "Source changed during scanning; rerun the exact candidate"
-                )
+                raise RuntimeError("Source changed during scanning; rerun the exact candidate")
         except Exception as error:
             self.checks.append(
                 {
@@ -568,9 +541,7 @@ class Gate:
                     "error": f"{type(error).__name__}: {error}",
                 }
             )
-        failed = not self.checks or any(
-            check["exit_code"] != 0 for check in self.checks
-        )
+        failed = not self.checks or any(check["exit_code"] != 0 for check in self.checks)
         report = {
             "schema_version": 1,
             "mode": self.mode,
@@ -587,9 +558,7 @@ class Gate:
 def main() -> int:
     """Dispatch a mandatory scanner gate without converting absence into success."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "mode", choices=["workflow", "secrets", "sast", "dependencies", "trivy"]
-    )
+    parser.add_argument("mode", choices=["workflow", "secrets", "sast", "dependencies", "trivy"])
     parser.add_argument(
         "--tools",
         type=pathlib.Path,
