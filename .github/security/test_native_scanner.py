@@ -37,6 +37,7 @@ class WcmatchSecurityBackportTests(unittest.TestCase):
     """Accept a reviewed dependency-range change, never a silent scanner downgrade."""
 
     def test_exact_upstream_requirement_is_replaced(self) -> None:
+        """Verify exact upstream requirement pin replacement."""
         with tempfile.TemporaryDirectory() as temporary:
             setup = Path(temporary) / "setup.py"
             setup.write_text('install_requires = [\\n    "wcmatch~=8.3",\\n]\\n')
@@ -46,12 +47,16 @@ class WcmatchSecurityBackportTests(unittest.TestCase):
             self.assertNotIn("wcmatch~=8.3", updated)
 
     def test_unexpected_or_duplicate_contract_is_rejected(self) -> None:
+        """Reject unexpected or duplicate security contract entries."""
         for original in (
             'install_requires = ["wcmatch>=13.0",]\\n',
-            'install_requires = []\\n',
+            "install_requires = []\\n",
             'install_requires = ["wcmatch~=8.3", "wcmatch~=8.3",]\\n',
         ):
-            with self.subTest(original=original), tempfile.TemporaryDirectory() as temporary:
+            with (
+                self.subTest(original=original),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
                 setup = Path(temporary) / "setup.py"
                 setup.write_text(original)
                 with self.assertRaises(ValueError):
@@ -240,7 +245,9 @@ class SandboxIntegrityTests(unittest.TestCase):
             host.mkdir()
             (host / "bwrap").write_text("#!/bin/sh\nexit 0\n")
             (host / "bwrap").chmod(0o755)
-            manifest = {"assets": [{"name": "bubblewrap", "executable_sha256": "0" * 64}]}
+            manifest = {
+                "assets": [{"name": "bubblewrap", "executable_sha256": "0" * 64}]
+            }
             with self.assertRaises(RuntimeError):
                 native_scanner.verified_sandbox_helper(root, manifest, str(host))
 
@@ -262,7 +269,9 @@ class SandboxIntegrityTests(unittest.TestCase):
                 ]
             }
             self.assertEqual(
-                native_scanner.verified_sandbox_helper(root, manifest, str(helper.parent)),
+                native_scanner.verified_sandbox_helper(
+                    root, manifest, str(helper.parent)
+                ),
                 helper,
             )
             host = root / "host"
@@ -270,18 +279,32 @@ class SandboxIntegrityTests(unittest.TestCase):
             (host / "bwrap").write_bytes(original)
             (host / "bwrap").chmod(0o755)
             with self.assertRaises(RuntimeError):
-                native_scanner.verified_sandbox_helper(root, manifest, f"{host}:{helper.parent}")
+                native_scanner.verified_sandbox_helper(
+                    root, manifest, f"{host}:{helper.parent}"
+                )
             helper.write_bytes(b"#!/bin/sh\nexit 1\n")
             with self.assertRaises(RuntimeError):
-                native_scanner.verified_sandbox_helper(root, manifest, str(helper.parent))
+                native_scanner.verified_sandbox_helper(
+                    root, manifest, str(helper.parent)
+                )
 
     def test_only_the_enabled_upstream_sandbox_hooks_are_accepted(self) -> None:
         """An init success with empty or altered wrappers remains a failure."""
         for phase in ("build", "install", "remove"):
-            expected = f'["%{{hooks}}%/sandbox.sh" "{phase}"] {{os = "linux" | os = "macos"}}'
+            expected = (
+                f'["%{{hooks}}%/sandbox.sh" "{phase}"] {{os = "linux" | os = "macos"}}'
+            )
             native_scanner.require_sandbox_hook(expected + "\n", phase)
-            for value in ("", "[]", expected + " []", expected.replace("linux", "unknown")):
-                with self.subTest(phase=phase, value=value), self.assertRaises(RuntimeError):
+            for value in (
+                "",
+                "[]",
+                expected + " []",
+                expected.replace("linux", "unknown"),
+            ):
+                with (
+                    self.subTest(phase=phase, value=value),
+                    self.assertRaises(RuntimeError),
+                ):
                     native_scanner.require_sandbox_hook(value, phase)
 
     def test_tampered_sandbox_policy_is_rejected(self) -> None:
@@ -293,9 +316,7 @@ class SandboxIntegrityTests(unittest.TestCase):
         """An unexpected policy cannot silently omit its child restrictions."""
         policy = b"profile bwrap /usr/bin/bwrap { allow capability, }\n"
         with self.assertRaises(ValueError):
-            native_scanner.sandbox_profile(
-                policy, hashlib.sha256(policy).hexdigest()
-            )
+            native_scanner.sandbox_profile(policy, hashlib.sha256(policy).hexdigest())
 
     def test_writable_or_linked_helper_paths_are_rejected(self) -> None:
         """Root-only bytes need protected ancestors and a regular path."""
@@ -312,12 +333,13 @@ class SandboxIntegrityTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 native_scanner.require_root_owned_path(link)
 
-    def test_sandbox_child_requires_the_enforced_capability_stripping_stack(self) -> None:
+    def test_sandbox_child_requires_the_enforced_capability_stripping_stack(
+        self,
+    ) -> None:
         """A successful process alone cannot prove the intended policy applies."""
         expected = "rezwan-native-bwrap//&rezwan-native-unpriv-bwrap (enforce)"
         status = (
-            "\nCapEff:\t0000000000000000\nCapPrm:\t0000000000000000\n"
-            "NoNewPrivs:\t1\n"
+            "\nCapEff:\t0000000000000000\nCapPrm:\t0000000000000000\nNoNewPrivs:\t1\n"
         )
         native_scanner.require_sandbox_profile(expected + status)
         for value in (
@@ -415,7 +437,10 @@ class VexAuditExceptionTests(unittest.TestCase):
             ],
         }
 
-    def test_exact_match_unexpired_exception_passes_and_records_suppressed(self) -> None:
+    def test_exact_match_unexpired_exception_passes_and_records_suppressed(
+        self,
+    ) -> None:
+        """Allow exact unexpired VEX exception and record suppression."""
         manifest = self._manifest()
         queries = native_scanner.audit_queries(manifest)
         report = {
@@ -430,6 +455,7 @@ class VexAuditExceptionTests(unittest.TestCase):
         self.assertEqual(counts["suppressed_advisories"], 1)
 
     def test_different_cve_id_on_same_version_fails_closed(self) -> None:
+        """Fail closed when advisory ID differs on same package version."""
         manifest = self._manifest()
         queries = native_scanner.audit_queries(manifest)
         exceptions = native_scanner.load_audit_exceptions(
@@ -445,6 +471,7 @@ class VexAuditExceptionTests(unittest.TestCase):
         self.assertEqual(suppressed, [])
 
     def test_version_mismatch_fails_closed(self) -> None:
+        """Fail closed when installed package version differs from VEX pin."""
         manifest = self._manifest(version="4.0.1really4.0.1-0ubuntu0.24.04.10")
         with self.assertRaises(ValueError):
             native_scanner.load_audit_exceptions(
@@ -452,6 +479,7 @@ class VexAuditExceptionTests(unittest.TestCase):
             )
 
     def test_expired_exception_fails_closed(self) -> None:
+        """Fail closed when VEX exception expiration date has passed."""
         manifest = self._manifest(expires_on="2026-12-25")
         with self.assertRaises(RuntimeError):
             native_scanner.load_audit_exceptions(
@@ -459,6 +487,7 @@ class VexAuditExceptionTests(unittest.TestCase):
             )
 
     def test_missing_or_blank_required_fields_fail_closed(self) -> None:
+        """Fail closed when required VEX metadata fields are missing or blank."""
         for field in ("justification", "reason", "expires_on"):
             with self.subTest(field=field):
                 manifest = self._manifest(**{field: "   "})
@@ -468,6 +497,7 @@ class VexAuditExceptionTests(unittest.TestCase):
                     )
 
     def test_mixed_excepted_and_unexcepted_advisories_fail_closed(self) -> None:
+        """Fail closed when an unexcepted advisory accompanies an excepted one."""
         manifest = self._manifest()
         queries = native_scanner.audit_queries(manifest)
         report = {
@@ -489,6 +519,7 @@ class VexAuditExceptionTests(unittest.TestCase):
         self.assertEqual(counts["blocking_findings"], 1)
 
     def test_text_only_deb_guard_rejects_elf_and_shared_libraries(self) -> None:
+        """Reject ELF binaries and shared libraries in text-only deb packages."""
         asset = self._manifest()["assets"][0]
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

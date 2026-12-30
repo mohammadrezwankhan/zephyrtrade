@@ -205,7 +205,9 @@ def _fit_lasso_with_retry(
         try:
             estimator.fit(fit_features, fit_target)
         except ConvergenceWarning:
-            estimator = Lasso(**(estimator.get_params() | {"max_iter": 1_000_000}))
+            params: dict[str, Any] = dict(estimator.get_params())
+            params["max_iter"] = 1_000_000
+            estimator = Lasso(**params)
             estimator.fit(fit_features, fit_target)
     return estimator
 
