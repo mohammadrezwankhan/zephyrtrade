@@ -118,7 +118,9 @@ def validate_compiler_configuration(expected: dict[str, str], output: str) -> No
         if not name or name in actual:
             raise ValueError("Compiler configuration contains an ambiguous setting")
         actual[name] = value
-    if not expected or any(actual.get(name) != value for name, value in expected.items()):
+    if not expected or any(
+        actual.get(name) != value for name, value in expected.items()
+    ):
         raise ValueError("Compiler configuration differs from the frozen lock")
 
 
@@ -153,14 +155,20 @@ def verified_sandbox_helper(
     """Require the locked helper instead of falling back to an unpinned host tool."""
     assets = [item for item in manifest["assets"] if item["name"] == "bubblewrap"]
     if len(assets) != 1:
-        raise ValueError("Native source lock must identify exactly one bubblewrap package")
+        raise ValueError(
+            "Native source lock must identify exactly one bubblewrap package"
+        )
     helper = HOSTED_SANDBOX if installed else work / "sysroot/usr/bin/bwrap"
     if installed:
         require_root_owned_path(helper)
         if stat.S_IMODE(helper.stat().st_mode) != 0o555:
-            raise RuntimeError("The installed sandbox helper has unexpected permissions")
+            raise RuntimeError(
+                "The installed sandbox helper has unexpected permissions"
+            )
     if helper.is_symlink() or not helper.is_file() or not os.access(helper, os.X_OK):
-        raise RuntimeError("The verified bubblewrap helper is missing or not executable")
+        raise RuntimeError(
+            "The verified bubblewrap helper is missing or not executable"
+        )
     verify_blob(helper.read_bytes(), assets[0]["executable_sha256"])
     if shutil.which("bwrap", path=search_path) != str(helper):
         raise RuntimeError("The opam sandbox would use an unverified bubblewrap helper")
@@ -220,7 +228,9 @@ def require_sandbox_profile(value: str) -> None:
     expected = "rezwan-native-bwrap//&rezwan-native-unpriv-bwrap (enforce)"
     lines = value.splitlines()
     if not lines or lines[0] != expected:
-        raise RuntimeError("The sandbox child is missing its enforcing capability policy")
+        raise RuntimeError(
+            "The sandbox child is missing its enforcing capability policy"
+        )
     fields = dict(line.split(":", 1) for line in lines[1:] if ":" in line)
     for name in ("CapEff", "CapPrm"):
         if fields.get(name, "").strip() != "0000000000000000":
@@ -375,7 +385,9 @@ def load_audit_exceptions(
         if not isinstance(raw_exceptions, list):
             raise ValueError("Asset audit_exceptions must be a list")
         asset_audit = asset.get("audit")
-        asset_package = asset_audit.get("package") if isinstance(asset_audit, dict) else None
+        asset_package = (
+            asset_audit.get("package") if isinstance(asset_audit, dict) else None
+        )
         for entry in raw_exceptions:
             if not isinstance(entry, dict):
                 raise ValueError("Each VEX audit exception must be an object")
@@ -383,23 +395,28 @@ def load_audit_exceptions(
             for field in REQUIRED_VEX_FIELDS:
                 value = entry.get(field)
                 if not isinstance(value, str) or not value.strip():
-                    raise ValueError(f"VEX audit exception missing required field: {field}")
+                    raise ValueError(
+                        f"VEX audit exception missing required field: {field}"
+                    )
                 validated[field] = value.strip()
             if validated["status"] != "not_affected":
                 raise ValueError("VEX audit exception status must be 'not_affected'")
             if validated["justification"] != "vulnerable_code_not_present":
                 raise ValueError(
-                    "VEX audit exception justification must be 'vulnerable_code_not_present'"
+                    "VEX audit exception justification must be "
+                    "'vulnerable_code_not_present'"
                 )
             try:
                 expires_on = datetime.date.fromisoformat(validated["expires_on"])
             except ValueError as error:
                 raise ValueError(
-                    f"VEX audit exception has invalid expires_on date: {validated['expires_on']}"
+                    "VEX audit exception has invalid expires_on date: "
+                    f"{validated['expires_on']}"
                 ) from error
             if current_date > expires_on:
                 raise RuntimeError(
-                    f"VEX audit exception for {validated['id']} expired on {validated['expires_on']}"
+                    f"VEX audit exception for {validated['id']} expired on "
+                    f"{validated['expires_on']}"
                 )
             if (
                 not isinstance(asset_audit, dict)
@@ -409,7 +426,8 @@ def load_audit_exceptions(
                 or asset_audit.get("version") != validated["version"]
             ):
                 raise ValueError(
-                    "VEX audit exception must exactly match its asset's pinned audit identity"
+                    "VEX audit exception must exactly match its asset's pinned "
+                    "audit identity"
                 )
             key = (
                 validated["id"],
@@ -428,7 +446,7 @@ def apply_audit_exceptions(
     queries: list[dict[str, Any]],
     exceptions: dict[tuple[str, str, str, str], dict[str, str]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Partition findings into blocking advisories and explicitly matched VEX exceptions."""
+    """Partition findings into blocking advisories and matched VEX exceptions."""
     blocking: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
     for finding in findings:
@@ -470,8 +488,10 @@ def apply_audit_exceptions(
     return blocking, suppressed
 
 
-def verify_text_only_deb_extraction(asset: dict[str, Any], extracted_root: Path) -> None:
-    """Machine-verify that a VEX-excepted text-only .deb contains no ELF binaries or .so files."""
+def verify_text_only_deb_extraction(
+    asset: dict[str, Any], extracted_root: Path
+) -> None:
+    """Verify VEX-excepted text-only .deb has no ELF binaries or .so files."""
     if not any(
         isinstance(entry, dict)
         and entry.get("justification") == "vulnerable_code_not_present"
@@ -484,12 +504,14 @@ def verify_text_only_deb_extraction(asset: dict[str, Any], extracted_root: Path)
         name = item.name
         if name.endswith(".so") or ".so." in name:
             raise RuntimeError(
-                f"Text-only VEX asset {asset['name']} unexpectedly contains shared library: {name}"
+                f"Text-only VEX asset {asset['name']} unexpectedly contains "
+                f"shared library: {name}"
             )
         with item.open("rb") as handle:
             if handle.read(4) == b"\x7fELF":
                 raise RuntimeError(
-                    f"Text-only VEX asset {asset['name']} unexpectedly contains ELF binary: {name}"
+                    f"Text-only VEX asset {asset['name']} unexpectedly contains "
+                    f"ELF binary: {name}"
                 )
 
 
@@ -499,7 +521,7 @@ def audit(
     *,
     today: datetime.date | None = None,
 ) -> dict[str, Any]:
-    """Fail on any unexcepted advisory or incomplete response, retaining the complete batch."""
+    """Fail on any unexcepted advisory or incomplete response, retaining batch."""
     queries = audit_queries(manifest)
     exceptions = load_audit_exceptions(manifest, today=today)
     response = https_bytes(
@@ -611,7 +633,7 @@ def input_identity() -> str:
 
 
 def patch_wcmatch_requirement(setup: Path) -> None:
-    """Backport the patched wcmatch security range to this source-locked OpenGrep release.
+    """Backport patched wcmatch security range to source-locked OpenGrep release.
 
     OpenGrep 1.33.1 requires wcmatch~=8.3, affected by CVE-2026-132276.
     This narrowly scoped source change is conditional on exact upstream metadata
@@ -622,10 +644,14 @@ def patch_wcmatch_requirement(setup: Path) -> None:
     original = '"wcmatch~=8.3",'
     replacement = '"wcmatch>=13.0,<14",'
     if current.count(original) != 1:
-        raise ValueError("Unexpected OpenGrep wcmatch dependency; review upstream before building.")
+        raise ValueError(
+            "Unexpected OpenGrep wcmatch dependency; review upstream before building."
+        )
     locked = (HERE / "requirements.in").read_text(encoding="utf-8")
     if re.search(r"^wcmatch==13\.0\.2(?:\s|$)", locked, flags=re.M) is None:
-        raise ValueError("The scanner's reviewed wcmatch 13.0 security lock has changed.")
+        raise ValueError(
+            "The scanner's reviewed wcmatch 13.0 security lock has changed."
+        )
     setup.write_text(current.replace(original, replacement), encoding="utf-8")
 
 
@@ -823,9 +849,12 @@ class Builder:
             return False
         release = platform.freedesktop_os_release()
         if release.get("ID") != "ubuntu" or release.get("VERSION_ID") != "24.04":
-            raise RuntimeError("Hosted sandbox setup requires the qualified Ubuntu runner")
+            raise RuntimeError(
+                "Hosted sandbox setup requires the qualified Ubuntu runner"
+            )
         assets = [
-            item for item in self.manifest["assets"]
+            item
+            for item in self.manifest["assets"]
             if item["name"] == "apparmor-profiles"
         ]
         if len(assets) != 1:
@@ -849,8 +878,14 @@ class Builder:
         self.command(
             "sandbox-helper-directory",
             [
-                "/usr/bin/sudo", "-n", "/usr/bin/install", "-d",
-                "--owner=root", "--group=root", "--mode=0755", "--",
+                "/usr/bin/sudo",
+                "-n",
+                "/usr/bin/install",
+                "-d",
+                "--owner=root",
+                "--group=root",
+                "--mode=0755",
+                "--",
                 str(HOSTED_SANDBOX.parent),
             ],
         )
@@ -858,17 +893,29 @@ class Builder:
         self.command(
             "sandbox-helper-install",
             [
-                "/usr/bin/sudo", "-n", "/usr/bin/install",
-                "--owner=root", "--group=root", "--mode=0555", "--",
-                str(helper), str(HOSTED_SANDBOX),
+                "/usr/bin/sudo",
+                "-n",
+                "/usr/bin/install",
+                "--owner=root",
+                "--group=root",
+                "--mode=0555",
+                "--",
+                str(helper),
+                str(HOSTED_SANDBOX),
             ],
         )
         self.command(
             "sandbox-policy-install",
             [
-                "/usr/bin/sudo", "-n", "/usr/bin/install",
-                "--owner=root", "--group=root", "--mode=0444", "--",
-                str(prepared), str(HOSTED_POLICY),
+                "/usr/bin/sudo",
+                "-n",
+                "/usr/bin/install",
+                "--owner=root",
+                "--group=root",
+                "--mode=0444",
+                "--",
+                str(prepared),
+                str(HOSTED_POLICY),
             ],
         )
         require_root_owned_path(HOSTED_POLICY)
@@ -885,7 +932,11 @@ class Builder:
         self.command(
             "sandbox-policy-load",
             [
-                "/usr/bin/sudo", "-n", str(parser), "--replace", "--skip-cache",
+                "/usr/bin/sudo",
+                "-n",
+                str(parser),
+                "--replace",
+                "--skip-cache",
                 str(HOSTED_POLICY),
             ],
         )
@@ -893,7 +944,9 @@ class Builder:
 
     def initialize_compiler(self) -> None:
         """Require a working sandbox before importing or compiling any package."""
-        helper = verified_sandbox_helper(self.work, self.manifest, self.environment["PATH"])
+        helper = verified_sandbox_helper(
+            self.work, self.manifest, self.environment["PATH"]
+        )
         hosted_policy = self.configure_hosted_sandbox(helper)
         if hosted_policy:
             helper = verified_sandbox_helper(
@@ -901,7 +954,9 @@ class Builder:
             )
         linked = self.command("sandbox-helper-libraries", ["ldd", str(helper)])
         if "not found" in linked:
-            raise RuntimeError("The bubblewrap helper requires unavailable runtime libraries")
+            raise RuntimeError(
+                "The bubblewrap helper requires unavailable runtime libraries"
+            )
         self.command("sandbox-helper-version", [str(helper), "--version"])
         repository = self.work / "empty-repository"
         repository.mkdir()
@@ -945,7 +1000,9 @@ class Builder:
                 "opam-sandbox-profile",
                 [
                     str(self.work / "opam-root/opam-init/hooks/sandbox.sh"),
-                    "build", "/usr/bin/cat", "/proc/self/attr/current",
+                    "build",
+                    "/usr/bin/cat",
+                    "/proc/self/attr/current",
                     "/proc/self/status",
                 ],
             )

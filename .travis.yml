@@ -7,9 +7,12 @@ cache: pip
 
 install:
   - python -m pip install --upgrade pip
-  - if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
-  - if [ -f pyproject.toml ]; then python -m pip install -e ".[dev]" || python -m pip install -e .; fi
+  - python -m pip install "ruff==0.17.8" "mypy==2.5.0" "pytest==9.2.0" "pytest-cov==7.1.0" "hypothesis==6.177.1" "pandas-stubs==3.1.2.261202" "scipy-stubs==1.18.1.1; python_version >= '3.12'" "scikit-learn-stubs==0.0.3" "joblib-stubs==1.6.0.1.20261012; python_version >= '3.12'" "types-defusedxml==0.7.0.20260504" "playwright==1.66.1"
+  - if [ -f requirements-tested.txt ]; then python -m pip install -r requirements-tested.txt; fi
+  - python -m pip install -e ".[dev]"
 
 script:
-  - python -m pytest -q tests/test_app.py || python -m unittest discover -s tests -v
-  - python -m unittest discover -s .github/security -v
+  - python -m ruff check .
+  - python -m mypy --strict
+  - python -m mypy --strict --python-version 3.12 .github/security
+  - python -m pytest -q tests .github/security/test_contracts.py .github/security/test_native_scanner.py

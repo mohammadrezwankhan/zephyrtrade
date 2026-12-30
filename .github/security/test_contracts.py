@@ -384,9 +384,11 @@ class BootstrapContractTests(unittest.TestCase):
         error = urllib.error.HTTPError(
             spec["url"], 503, "unavailable", http.client.HTTPMessage(), None
         )
-        with tempfile.TemporaryDirectory() as directory, mock.patch(
-            "urllib.request.urlopen", side_effect=[error, io.BytesIO(blob)]
-        ), mock.patch("time.sleep"):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch("urllib.request.urlopen", side_effect=[error, io.BytesIO(blob)]),
+            mock.patch("time.sleep"),
+        ):
             bootstrap.install_binary("scanner", spec, pathlib.Path(directory))
             self.assertEqual(
                 (pathlib.Path(directory) / "scanner").read_bytes(),
@@ -401,9 +403,11 @@ class BootstrapContractTests(unittest.TestCase):
             url, 503, "unavailable", http.client.HTTPMessage(), None
         )
         with tempfile.TemporaryDirectory() as directory:
-            with mock.patch("urllib.request.urlopen", side_effect=error), mock.patch(
-                "time.sleep"
-            ), self.assertRaises(urllib.error.HTTPError):
+            with (
+                mock.patch("urllib.request.urlopen", side_effect=error),
+                mock.patch("time.sleep"),
+                self.assertRaises(urllib.error.HTTPError),
+            ):
                 bootstrap.install_binary("scanner", spec, pathlib.Path(directory))
             self.assertFalse((pathlib.Path(directory) / "scanner").exists())
 
@@ -412,15 +416,21 @@ class BootstrapContractTests(unittest.TestCase):
         blob = scanner_archive()
         url = "https://example.invalid/scanner.tar.gz"
         spec = {
-            "url": url, "version": "test", "sha256": hashlib.sha256(blob).hexdigest()
+            "url": url,
+            "version": "test",
+            "sha256": hashlib.sha256(blob).hexdigest(),
         }
         error = urllib.error.HTTPError(
             url, 403, "denied", http.client.HTTPMessage(), None
         )
         with tempfile.TemporaryDirectory() as directory:
-            with mock.patch(
-                "urllib.request.urlopen", side_effect=[error, io.BytesIO(blob)]
-            ), mock.patch("time.sleep"), self.assertRaises(urllib.error.HTTPError):
+            with (
+                mock.patch(
+                    "urllib.request.urlopen", side_effect=[error, io.BytesIO(blob)]
+                ),
+                mock.patch("time.sleep"),
+                self.assertRaises(urllib.error.HTTPError),
+            ):
                 bootstrap.install_binary("scanner", spec, pathlib.Path(directory))
             self.assertFalse((pathlib.Path(directory) / "scanner").exists())
 
@@ -432,10 +442,14 @@ class BootstrapContractTests(unittest.TestCase):
             url, 503, "unavailable", http.client.HTTPMessage(), None
         )
         with tempfile.TemporaryDirectory() as directory:
-            with mock.patch(
-                "urllib.request.urlopen",
-                side_effect=[error, io.BytesIO(scanner_archive())],
-            ), mock.patch("time.sleep"), self.assertRaises(RuntimeError):
+            with (
+                mock.patch(
+                    "urllib.request.urlopen",
+                    side_effect=[error, io.BytesIO(scanner_archive())],
+                ),
+                mock.patch("time.sleep"),
+                self.assertRaises(RuntimeError),
+            ):
                 bootstrap.install_binary("scanner", spec, pathlib.Path(directory))
             self.assertFalse((pathlib.Path(directory) / "scanner").exists())
 
@@ -873,8 +887,7 @@ class WorkflowScannerTokenContractTests(unittest.TestCase):
     def test_binary_scanner_modes_receive_github_release_token(self) -> None:
         """Prevent rate-limited anonymous API asset downloads in CI."""
         workflow = (
-            pathlib.Path(__file__).resolve().parent.parent
-            / "workflows/hardened-ci.yml"
+            pathlib.Path(__file__).resolve().parent.parent / "workflows/hardened-ci.yml"
         ).read_text()
         bindings = [
             line.strip()
