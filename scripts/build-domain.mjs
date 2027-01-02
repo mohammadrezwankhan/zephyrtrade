@@ -88,7 +88,7 @@ const facts=JSON.parse(fs.readFileSync(path.join(out,'app.json'),'utf8'));
 if(!isRecord(facts)||typeof facts.sourceRevision!=='string')throw Error('Invalid app facts');
 let runtime=fs.readFileSync(path.join(out,'run/index.html'),'utf8');
 if(runtime.split(config.canonical).length-1!==1)throw Error('Runtime canonical anchor changed');
-runtime=runtime.replace(config.canonical,site.canonical);
+runtime=runtime.replace(config.canonical,origin+'/run/');
 write('run/index.html',runtime);
 fs.writeFileSync(path.join(outputRoot,'runtime-security-headers.json'),JSON.stringify(runtimeSecurity(runtime),null,2)+'\n');
 const runtimeSha256=sha(runtime);
